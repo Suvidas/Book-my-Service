@@ -5,12 +5,23 @@ import { api, ClientApiError } from "@/lib/client";
 import { BookingSummary, type BookingInfo } from "@/components/booking-summary";
 import { SlotPicker, dateLabel, timeLabel, type PickedSlot } from "@/components/slot-picker";
 
-type Booking = BookingInfo & { storeId: number; serviceId: number; slotId: number };
+export type Booking = BookingInfo & { storeId: number; serviceId: number; slotId: number };
 
-export function ManageBooking({ initialId }: { initialId: string }) {
+/** Look up a booking, or start from one the customer just made (initialBooking + initialPhone). */
+export function ManageBooking({
+  initialId,
+  initialPhone = "",
+  initialBooking = null,
+  summaryHeading,
+}: {
+  initialId: string;
+  initialPhone?: string;
+  initialBooking?: Booking | null;
+  summaryHeading?: string;
+}) {
   const [code, setCode] = useState(initialId);
-  const [phone, setPhone] = useState("");
-  const [booking, setBooking] = useState<Booking | null>(null);
+  const [phone, setPhone] = useState(initialPhone);
+  const [booking, setBooking] = useState<Booking | null>(initialBooking);
   const [mode, setMode] = useState<"view" | "reschedule" | "cancel">("view");
   const [slot, setSlot] = useState<PickedSlot | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,28 +113,29 @@ export function ManageBooking({ initialId }: { initialId: string }) {
   return (
     <div className="space-y-5">
       {notice && <p className="rounded-lg bg-accent-soft px-4 py-3 text-sm">{notice}</p>}
-      <BookingSummary b={booking} />
+      <BookingSummary b={booking} heading={summaryHeading} />
       {error && (
         <p role="alert" className="rounded-lg bg-warn-soft px-4 py-3 text-sm">
           {error}
         </p>
       )}
 
-      {booking.status === "confirmed" && !booking.canChange && (
-        <p className="text-sm text-muted">
-          Changes close 2 hours before the booking.
-          {booking.salonPhone ? ` Please call the salon on ${booking.salonPhone}.` : " Please contact the salon."}
-        </p>
-      )}
-
-      {booking.status === "confirmed" && booking.canChange && mode === "view" && (
-        <div className="flex flex-wrap gap-3">
-          <button className="btn-primary" onClick={() => setMode("reschedule")}>
-            Reschedule
-          </button>
-          <button className="btn-danger" onClick={() => setMode("cancel")}>
-            Cancel booking
-          </button>
+      {booking.status === "confirmed" && mode === "view" && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-3">
+            <button className="btn-primary" disabled={!booking.canChange} onClick={() => setMode("reschedule")}>
+              Reschedule
+            </button>
+            <button className="btn-danger" disabled={!booking.canChange} onClick={() => setMode("cancel")}>
+              Cancel booking
+            </button>
+          </div>
+          {!booking.canChange && (
+            <p className="rounded-lg bg-warn-soft px-4 py-3 text-sm">
+              This booking starts in less than 2 hours, so it can&apos;t be rescheduled or cancelled online.
+              {booking.salonPhone ? ` Please call the salon on ${booking.salonPhone}.` : " Please contact the salon directly."}
+            </p>
+          )}
         </div>
       )}
 

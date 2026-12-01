@@ -4,7 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { api, ClientApiError } from "@/lib/client";
 import { SlotPicker, dateLabel, timeLabel, type PickedSlot } from "@/components/slot-picker";
-import { BookingSummary, type BookingInfo } from "@/components/booking-summary";
+import { ManageBooking, type Booking } from "@/app/manage/manage-booking";
+
+/** Minutes from now (IST) until a slot's date + HH:MM start. */
+function minutesUntilSlot(date: string, time: string) {
+  const [h, m] = time.split(":").map(Number);
+  const slotUtcMs = Date.parse(`${date}T00:00:00Z`) + (h * 60 + m - 330) * 60_000;
+  return Math.round((slotUtcMs - Date.now()) / 60_000);
+}
 
 export function BookingFlow({ storeId, serviceId }: { storeId: number; serviceId: number }) {
   const [slot, setSlot] = useState<PickedSlot | null>(null);
@@ -12,7 +19,7 @@ export function BookingFlow({ storeId, serviceId }: { storeId: number; serviceId
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [booked, setBooked] = useState<BookingInfo | null>(null);
+  const [booked, setBooked] = useState<Booking | null>(null);
 
   const phoneOk = /^(\+?91)?[6-9]\d{9}$/.test(form.phone.replace(/[\s-]/g, ""));
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
@@ -23,7 +30,7 @@ export function BookingFlow({ storeId, serviceId }: { storeId: number; serviceId
     setBusy(true);
     setError(null);
     try {
-      const b = await api<BookingInfo>("/api/bookings", { method: "POST", body: { slotId: slot.id, ...form } });
+      const b = await api<Booking>("/api/bookings", { method: "POST", body: { slotId: slot.id, ...form } });
       setBooked(b);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
@@ -42,17 +49,21 @@ export function BookingFlow({ storeId, serviceId }: { storeId: number; serviceId
     return (
       <div className="space-y-4">
         <h2 className="text-2xl font-bold">You&apos;re booked, {booked.name.split(" ")[0]}!</h2>
-        <BookingSummary b={booked} />
-        <p className="text-sm text-muted">
+        <p className={`rounded-lg px-4 py-3 text-sm ${booked.emailStatus === "sent" ? "bg-accent-soft" : "bg-warn-soft"}`}>
           {booked.emailStatus === "sent"
-            ? "We've emailed these details to you. "
-            : "Keep your booking ID safe: take a screenshot of this page. "}
-          To reschedule or cancel, use <Link href={`/manage?id=${booked.bookingId}`} className="underline">Manage booking</Link>{" "}
+            ? `We've emailed these details to ${form.email.trim()}.`
+            : "We couldn't email your confirmation, so please take a screenshot of this page. Your booking is confirmed."}
+        </p>
+        <ManageBooking initialId={booked.bookingId} initialPhone={form.phone} initialBooking={booked} summaryHeading="Your booking ID" />
+        <p className="text-sm text-muted">
+          Later, you can change it from <Link href={`/manage?id=${booked.bookingId}`} className="underline">Manage booking</Link>{" "}
           with your booking ID and mobile number, up to 2 hours before.
         </p>
       </div>
     );
   }
+
+  const minutesAway = slot ? minutesUntilSlot(slot.date, slot.time) : null;
 
   return (
     <div className="space-y-8">
@@ -102,6 +113,11 @@ export function BookingFlow({ storeId, serviceId }: { storeId: number; serviceId
           <button className="btn-primary w-full py-3 text-base" disabled={!slot || busy || !phoneOk || !emailOk || form.name.trim().length < 2}>
             {busy ? "Booking…" : slot ? `Book ${dateLabel(slot.date)}, ${timeLabel(slot.time)}` : "Pick a time first"}
           </button>
+          {minutesAway !== null && minutesAway < 120 && (
+            <p className="rounded-lg bg-warn-soft px-4 py-3 text-sm">
+              This time is less than 2 hours away, so once booked it can&apos;t be rescheduled or cancelled online.
+            </p>
+          )}
         </form>
       </section>
     </div>
