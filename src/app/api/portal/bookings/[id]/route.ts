@@ -6,6 +6,7 @@ import { handle, json, ApiError, originOf } from "@/lib/http";
 import { logChange, requireManager, requireStore, requireUser } from "@/lib/portal";
 import { cancelBooking, emailInfo, getBookingView, setEmailStatus } from "@/lib/booking";
 import { sendCancellation } from "@/lib/email";
+import { notifySalon } from "@/lib/salon-notify";
 
 const Body = z.object({
   action: z.enum(["completed", "no_show", "cancel"]),
@@ -25,7 +26,11 @@ export const PATCH = handle(async (req: Request, ctx: { params: Promise<{ id: st
     requireManager(u);
     if (!body.reason) throw new ApiError(400, "Add a short reason for the customer.");
     const updated = await cancelBooking(v, "salon", body.reason);
-    const status = await sendCancellation(emailInfo(updated, originOf(req)), true, body.reason);
+    const origin = originOf(req);
+    const [status] = await Promise.all([
+      sendCancellation(emailInfo(updated, origin), true, body.reason),
+      notifySalon(updated, "cancelled", origin, { salonReason: body.reason }),
+    ]);
     await setEmailStatus(updated.id, status);
     await logChange(u, store.id, "booking.cancelled", { booking: v.bookingId, reason: body.reason });
     return json({ ok: true, status: "cancelled" });

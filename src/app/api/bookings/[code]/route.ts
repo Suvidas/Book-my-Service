@@ -21,7 +21,7 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   const origin = originOf(req);
   const [status] = await Promise.all([
     sendRescheduleConfirmation(emailInfo(updated, origin)),
-    notifySalon(updated, "rescheduled", origin, { date: v.date, time: v.time }),
+    notifySalon(updated, "rescheduled", origin, { previous: { date: v.date, time: v.time } }),
   ]);
   await setEmailStatus(updated.id, status);
   return json(publicView(updated));

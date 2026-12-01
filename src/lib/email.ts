@@ -131,13 +131,18 @@ export type SalonEmailInfo = {
   time: string;
   portalUrl: string;
   previous?: { date: string; time: string };
+  /** Set when the salon (not the customer) cancelled; shown with its reason. */
+  salonReason?: string | null;
+  /** True for the owner's copy: the subject names the salon. */
+  forOwner?: boolean;
 };
 
 /** Tell the salon about a new, moved or customer-cancelled booking (name + mobile only, never the email). */
 export function sendSalonNotice(to: string, kind: "new" | "rescheduled" | "cancelled", s: SalonEmailInfo) {
   const when = `${prettyDate(s.date)}, ${prettyTime(s.time)}`;
-  const title =
+  const base =
     kind === "new" ? `New booking: ${s.service}, ${when}` : kind === "rescheduled" ? `Booking moved: ${s.service}, now ${when}` : `Booking cancelled: ${s.service}, ${when}`;
+  const title = s.forOwner ? `${base} · ${s.salon}` : base;
   const rows: [string, string][] = [
     ["Booking ID", s.code],
     ["Customer", s.customer],
@@ -152,7 +157,9 @@ export function sendSalonNotice(to: string, kind: "new" | "rescheduled" | "cance
       ? "A customer booked through Book my Service."
       : kind === "rescheduled"
         ? "The customer moved this booking to a new time."
-        : "The customer cancelled this booking; the place is free again.";
+        : s.salonReason !== undefined
+          ? `The salon cancelled this booking${s.salonReason ? `: ${esc(s.salonReason)}` : ""}. The customer has been emailed.`
+          : "The customer cancelled this booking; the place is free again.";
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#1c1917">
   <p style="font-size:13px;color:#57534e;margin:0 0 16px">Book my Service · ${esc(s.salon)}</p>
   <h1 style="font-size:20px;margin:0 0 8px">${esc(title)}</h1><p>${lead}</p>
