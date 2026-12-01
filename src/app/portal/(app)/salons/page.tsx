@@ -13,6 +13,7 @@ export default function SalonsAdminPage() {
   const [f, setF] = useState(empty);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ id: number; phone: string; email: string } | null>(null);
   const set = (k: keyof typeof empty, v: string) => setF({ ...f, [k]: v });
 
   if (user.role !== "owner") return <p className="card p-6 text-muted">Only the owner can manage salons.</p>;
@@ -47,6 +48,31 @@ export default function SalonsAdminPage() {
     }
   }
 
+  async function startEdit(id: number) {
+    setMsg(null);
+    try {
+      const s = await api<{ phone: string; email: string }>(`/api/admin/stores?id=${id}`);
+      setEditing({ id, phone: s.phone ?? "", email: s.email ?? "" });
+    } catch (e) {
+      setMsg({ text: (e as Error).message, bad: true });
+    }
+  }
+
+  async function saveEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    setBusy(true);
+    try {
+      await api("/api/admin/stores", { method: "PATCH", body: editing });
+      setMsg({ text: editing.email ? `Saved. Booking emails for this salon go to ${editing.email}.` : "Saved. With no salon email, booking emails go to the salon's managers." });
+      setEditing(null);
+    } catch (err) {
+      setMsg({ text: (err as Error).message, bad: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function toggle(id: number, isActive: boolean) {
     try {
       await api("/api/admin/stores", { method: "PATCH", body: { id, isActive } });
@@ -61,15 +87,38 @@ export default function SalonsAdminPage() {
       <h1 className="text-xl font-bold">Salons</h1>
       <ul className="card mt-4 divide-y divide-line">
         {stores.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 p-4">
-            <p className="font-medium">
-              {s.name}
-              {s.isDemo && <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-xs">Demo</span>}
-              {!s.isActive && <span className="ml-2 rounded-full bg-line px-2 py-0.5 text-xs">Hidden from customers</span>}
-            </p>
-            <button className="btn-ghost px-3 py-1.5" onClick={() => toggle(s.id, !s.isActive)}>
-              {s.isActive ? "Hide from customers" : "Show to customers"}
-            </button>
+          <li key={s.id} className="p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-medium">
+                {s.name}
+                {s.isDemo && <span className="ml-2 rounded-full bg-warn-soft px-2 py-0.5 text-xs">Demo</span>}
+                {!s.isActive && <span className="ml-2 rounded-full bg-line px-2 py-0.5 text-xs">Hidden from customers</span>}
+              </p>
+              <div className="flex gap-2">
+                <button className="btn-ghost px-3 py-1.5" onClick={() => startEdit(s.id)}>Edit contact</button>
+                <button className="btn-ghost px-3 py-1.5" onClick={() => toggle(s.id, !s.isActive)}>
+                  {s.isActive ? "Hide from customers" : "Show to customers"}
+                </button>
+              </div>
+            </div>
+            {editing?.id === s.id && (
+              <form onSubmit={saveEdit} className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="label" htmlFor={`e-email-${s.id}`}>Salon email (gets booking emails)</label>
+                  <input id={`e-email-${s.id}`} className="input" type="email" value={editing.email}
+                    onChange={(e) => setEditing({ ...editing, email: e.target.value })} />
+                </div>
+                <div>
+                  <label className="label" htmlFor={`e-phone-${s.id}`}>Salon phone (shown to customers)</label>
+                  <input id={`e-phone-${s.id}`} className="input" value={editing.phone}
+                    onChange={(e) => setEditing({ ...editing, phone: e.target.value })} />
+                </div>
+                <div className="flex gap-2 sm:col-span-2">
+                  <button className="btn-primary" disabled={busy}>Save</button>
+                  <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>Cancel</button>
+                </div>
+              </form>
+            )}
           </li>
         ))}
       </ul>
@@ -108,7 +157,7 @@ export default function SalonsAdminPage() {
           <input id="a-phone" className="input" value={f.phone} onChange={(e) => set("phone", e.target.value)} />
         </div>
         <div>
-          <label className="label" htmlFor="a-email">Salon email</label>
+          <label className="label" htmlFor="a-email">Salon email (gets booking emails)</label>
           <input id="a-email" className="input" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} />
         </div>
         <div>

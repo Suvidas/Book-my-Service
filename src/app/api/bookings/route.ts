@@ -2,6 +2,7 @@ import { z } from "zod";
 import { handle, json, originOf } from "@/lib/http";
 import { createBooking, emailInfo, publicView, setEmailStatus } from "@/lib/booking";
 import { sendBookingConfirmation } from "@/lib/email";
+import { notifySalon } from "@/lib/salon-notify";
 
 const Body = z.object({
   slotId: z.coerce.number().int().positive(),
@@ -13,7 +14,8 @@ const Body = z.object({
 export const POST = handle(async (req: Request) => {
   const body = Body.parse(await req.json());
   const v = await createBooking(body);
-  const status = await sendBookingConfirmation(emailInfo(v, originOf(req)));
+  const origin = originOf(req);
+  const [status] = await Promise.all([sendBookingConfirmation(emailInfo(v, origin)), notifySalon(v, "new", origin)]);
   await setEmailStatus(v.id, status);
   return json({ ...publicView(v), emailStatus: status }, 201);
 });

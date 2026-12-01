@@ -1,14 +1,39 @@
 import { Resend } from "resend";
+import nodemailer from "nodemailer";
 import { prettyDate, prettyTime } from "./time";
 
-const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
-const FROM = process.env.EMAIL_FROM || "Book my Service <onboarding@resend.dev>";
+// Gmail (SMTP with an app password) is used when GMAIL_USER and GMAIL_APP_PASSWORD are set:
+// it can email anyone, about 500 a day. Otherwise Resend, which without a verified domain
+// only delivers to the Resend account's own address.
+const gmailUser = process.env.GMAIL_USER?.trim();
+const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
+const gmail =
+  gmailUser && gmailPass
+    ? nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: gmailUser, pass: gmailPass } })
+    : null;
+const resend = !gmail && process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
+const FROM = gmail
+  ? `Book my Service <${gmailUser}>`
+  : process.env.EMAIL_FROM || "Book my Service <onboarding@resend.dev>";
 
 export type EmailResult = "sent" | "failed" | "skipped";
 
 async function send(to: string, subject: string, html: string, text: string): Promise<EmailResult> {
+  if (gmail) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        await gmail.sendMail({ from: FROM, to, subject, html, text });
+        return "sent";
+      } catch (e) {
+        console.error(`[email] gmail attempt ${attempt} failed:`, (e as Error).message);
+        // Wrong credentials won't fix themselves on retry.
+        if ((e as { code?: string }).code === "EAUTH") break;
+      }
+    }
+    return "failed";
+  }
   if (!resend) {
-    console.warn("[email] RESEND_API_KEY not set; email skipped:", subject);
+    console.warn("[email] no email provider configured; email skipped:", subject);
     return "skipped";
   }
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -93,4 +118,48 @@ export function sendLoginLink(to: string, name: string, url: string, invited: bo
   <p><a href="${url}" style="background:#0f766e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Log in</a></p>
   <p style="font-size:12px;color:#78716c">If you didn't ask for this, ignore this email.</p></div>`;
   return send(to, title, html, `${title}\n\nLog in: ${url}\n\nThe link works once and expires in 30 minutes.`);
+}
+
+export type SalonEmailInfo = {
+  code: string;
+  salon: string;
+  customer: string;
+  phone: string;
+  service: string;
+  priceLabel: string;
+  date: string;
+  time: string;
+  portalUrl: string;
+  previous?: { date: string; time: string };
+};
+
+/** Tell the salon about a new, moved or customer-cancelled booking (name + mobile only, never the email). */
+export function sendSalonNotice(to: string, kind: "new" | "rescheduled" | "cancelled", s: SalonEmailInfo) {
+  const when = `${prettyDate(s.date)}, ${prettyTime(s.time)}`;
+  const title =
+    kind === "new" ? `New booking: ${s.service}, ${when}` : kind === "rescheduled" ? `Booking moved: ${s.service}, now ${when}` : `Booking cancelled: ${s.service}, ${when}`;
+  const rows: [string, string][] = [
+    ["Booking ID", s.code],
+    ["Customer", s.customer],
+    ["Mobile", s.phone],
+    ["Service", s.service],
+    ["Price", s.priceLabel],
+    [kind === "rescheduled" ? "New time" : "When", when],
+    ...(kind === "rescheduled" && s.previous ? ([["Was", `${prettyDate(s.previous.date)}, ${prettyTime(s.previous.time)}`]] as [string, string][]) : []),
+  ];
+  const lead =
+    kind === "new"
+      ? "A customer booked through Book my Service."
+      : kind === "rescheduled"
+        ? "The customer moved this booking to a new time."
+        : "The customer cancelled this booking; the place is free again.";
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;color:#1c1917">
+  <p style="font-size:13px;color:#57534e;margin:0 0 16px">Book my Service · ${esc(s.salon)}</p>
+  <h1 style="font-size:20px;margin:0 0 8px">${esc(title)}</h1><p>${lead}</p>
+  <table style="border-collapse:collapse;font-size:14px">${rows
+    .map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#57534e">${k}</td><td style="padding:4px 0"><strong>${esc(v)}</strong></td></tr>`)
+    .join("")}</table>
+  <p style="margin-top:20px"><a href="${s.portalUrl}" style="background:#0f766e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open salon portal</a></p></div>`;
+  const text = `${title}\n${lead}\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nSalon portal: ${s.portalUrl}`;
+  return send(to, title, html, text);
 }

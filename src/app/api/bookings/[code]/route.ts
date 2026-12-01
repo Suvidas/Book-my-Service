@@ -2,6 +2,7 @@ import { z } from "zod";
 import { handle, json, originOf } from "@/lib/http";
 import { emailInfo, findCustomerBooking, publicView, rescheduleBooking, setEmailStatus } from "@/lib/booking";
 import { sendRescheduleConfirmation } from "@/lib/email";
+import { notifySalon } from "@/lib/salon-notify";
 
 type Ctx = { params: Promise<{ code: string }> };
 
@@ -17,7 +18,11 @@ export const PATCH = handle(async (req: Request, ctx: Ctx) => {
   const body = Body.parse(await req.json());
   const v = await findCustomerBooking((await ctx.params).code, body.phone);
   const updated = await rescheduleBooking(v, body.slotId);
-  const status = await sendRescheduleConfirmation(emailInfo(updated, originOf(req)));
+  const origin = originOf(req);
+  const [status] = await Promise.all([
+    sendRescheduleConfirmation(emailInfo(updated, origin)),
+    notifySalon(updated, "rescheduled", origin, { date: v.date, time: v.time }),
+  ]);
   await setEmailStatus(updated.id, status);
   return json(publicView(updated));
 });
