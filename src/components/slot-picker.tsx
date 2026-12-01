@@ -85,7 +85,7 @@ export function SlotPicker({
               }`}
             >
               <span className="text-xs">{i === 0 ? "Today" : dow}</span>
-              <span className="font-semibold">{rest.join(" ")}</span>
+              <span className="whitespace-nowrap font-semibold">{rest.join(" ")}</span>
             </button>
           );
         })}

@@ -56,9 +56,11 @@ body {
   justify-content: center;
   gap: 0.5rem;
   border-radius: 0.5rem;
+  border: 1px solid transparent;
   padding: 0.625rem 1rem;
   font-size: 0.875rem;
   font-weight: 600;
+  cursor: pointer;
   transition: opacity 0.15s, border-color 0.15s, background-color 0.15s;
   &:disabled {
     opacity: 0.5;
@@ -66,6 +68,7 @@ body {
   }
 }
 @utility btn-primary {
+  @apply btn;
   background: var(--accent);
   color: var(--accent-ink);
   &:hover:not(:disabled) {
@@ -73,6 +76,7 @@ body {
   }
 }
 @utility btn-ghost {
+  @apply btn;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -81,6 +85,7 @@ body {
   }
 }
 @utility btn-danger {
+  @apply btn;
   border: 1px solid var(--danger);
   background: var(--surface);
   color: var(--danger);

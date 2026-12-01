@@ -12,13 +12,16 @@ const StoreFields = z.object({
   name: z.string().trim().min(2, "Add the salon's name.").max(80),
   type: z.enum(["salon", "spa"]),
   address: z.string().trim().min(5, "Add the full address.").max(200),
-  phone: z.string().trim().max(20).default(""),
-  email: z.string().trim().max(120).default(""),
+  // No .default() here: on PATCH a missing field must stay untouched, not be reset.
+  phone: z.string().trim().max(20),
+  email: z.string().trim().max(120),
   lat: z.coerce.number(),
   lng: z.coerce.number(),
 });
 
 const CreateBody = StoreFields.extend({
+  phone: z.string().trim().max(20).default(""),
+  email: z.string().trim().max(120).default(""),
   managerName: z.string().trim().min(2, "Add the manager's name.").max(80),
   managerEmail: z.string().trim().toLowerCase().email("Enter the manager's email."),
 });
